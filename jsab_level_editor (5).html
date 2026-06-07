@@ -1,0 +1,2544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSAB Level Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; overflow: hidden; }
+        canvas {
+            background-color: #111;
+            border: 2px solid #334155;
+            box-shadow: 0 0 25px rgba(255, 51, 102, 0.15);
+        }
+        
+        /* Custom scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        /* Timeline drag handles */
+        .drag-handle-left { cursor: w-resize; }
+        .drag-handle-mid { cursor: col-resize; }
+        .drag-handle-right { cursor: e-resize; }
+
+        /* Highlight style for selected timeline items */
+        .selected-block {
+            border: 2px solid #fbbf24 !important;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.7) !important;
+        }
+
+        /* Folder styles in timeline */
+        .folder-block {
+            border: 2px solid #8b5cf6 !important;
+            background: rgba(139, 92, 246, 0.1);
+        }
+        .folder-selected {
+            border: 2.5px solid #a78bfa !important;
+            box-shadow: 0 0 14px rgba(167, 139, 250, 0.8) !important;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col font-sans select-none">
+
+    <!-- Toast Notification Overlay -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header / Top Bar -->
+    <header class="bg-slate-900 p-4 shadow-md flex justify-between items-center border-b border-slate-700 h-16 z-20">
+        <div>
+            <h1 class="text-2xl font-bold text-pink-500 tracking-wider">BEAT MAKER</h1>
+            <p class="text-xs text-slate-400">Level Editor Pro — Playtest, Advanced DAW Folders & File Save/Load</p>
+        </div>
+        <div class="flex gap-3 items-center">
+            <!-- Save / Load Project Files -->
+            <button id="btnSaveLevel" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded transition text-xs font-bold flex items-center gap-1">
+                💾 Save Level
+            </button>
+            <input type="file" id="levelLoaderInput" accept=".bmlv" class="hidden" />
+            <label for="levelLoaderInput" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded cursor-pointer transition text-xs font-bold flex items-center gap-1">
+                📂 Load Level
+            </label>
+
+            <!-- Music Loader -->
+            <input type="file" id="audioInput" accept="audio/*" class="hidden" />
+            <label for="audioInput" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded cursor-pointer border border-slate-600 transition text-xs">
+                🎵 Load MP3
+            </label>
+            <!-- Newgrounds ID Loader -->
+            <div class="flex items-center gap-1">
+                <input type="text" id="ngIdInput" placeholder="NG ID ex: 1234567" class="bg-slate-800 border border-slate-600 text-white text-xs rounded px-2 py-1.5 w-36 focus:outline-none focus:border-pink-500" />
+                <button id="btnLoadNG" class="bg-orange-600 hover:bg-orange-500 text-white px-2 py-1.5 rounded transition text-xs font-bold whitespace-nowrap">
+                    🎶 Load NG
+                </button>
+            </div>
+            <span id="audioName" class="text-xs text-slate-400 max-w-[140px] truncate">No music loaded</span>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex overflow-hidden">
+        
+        <!-- Sidebar Controls -->
+        <aside class="w-72 bg-slate-800 p-4 flex flex-col gap-3.5 overflow-y-auto border-r border-slate-700">
+            
+            <!-- Playtest Trigger -->
+            <div class="bg-slate-900 p-3 rounded-lg border border-slate-700">
+                <button id="btnPlaytest" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded transition shadow-[0_0_15px_rgba(16,185,129,0.3)] text-sm flex items-center justify-center gap-2">
+                    🎮 PLAYTEST LEVEL
+                </button>
+            </div>
+
+            <!-- Level Info Box -->
+            <div class="bg-slate-900 p-3 rounded-lg border border-slate-700 flex flex-col gap-2">
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Level Info</h2>
+                <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Level Title</label>
+                    <input type="text" id="levelNameInput" value="New Beat" class="w-full bg-slate-800 border border-slate-600 rounded p-1.5 text-xs text-white focus:outline-none focus:border-pink-500 font-bold">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5">Author</label>
+                    <input type="text" id="levelAuthorInput" value="Unknown Creator" class="w-full bg-slate-800 border border-slate-600 rounded p-1.5 text-xs text-white focus:outline-none focus:border-pink-500">
+                </div>
+            </div>
+
+            <!-- Global Warning Option -->
+            <div class="bg-slate-900 p-3 rounded-lg border border-slate-700">
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Global Settings</h2>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="chkDisableWarnings" class="accent-pink-500 w-4 h-4">
+                    <span class="text-xs text-slate-200">Disable Attack Warnings (No Alerts)</span>
+                </label>
+            </div>
+
+            <!-- Attack Selection -->
+            <div>
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Select Tool / Attack</h2>
+                <div class="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    <!-- Default Selection Tool (None) -->
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-pink-500 transition shadow-[0_0_8px_rgba(236,72,153,0.15)]" id="labelToolNone">
+                        <input type="radio" name="attackType" value="none" checked class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Select & Edit Mode</div>
+                            <div class="text-[9px] text-slate-400">Edit crosshairs, select, no spawning</div>
+                        </div>
+                    </label>
+
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="beam" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Laser Beam</div>
+                            <div class="text-[9px] text-slate-400">Giant screen-crossing beam</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="circle" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Explosive Circle</div>
+                            <div class="text-[9px] text-slate-400">Shrinking alert -> radial blast</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="sweep" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Sweeping Laser</div>
+                            <div class="text-[9px] text-slate-400">Laser wall sweep across screen</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="burst" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Projectile Burst</div>
+                            <div class="text-[9px] text-slate-400">Fires 4 fast bullets in cross-shape</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="square_wave" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Scrolling Squares</div>
+                            <div class="text-[9px] text-slate-400">Spinning squares travel Right to Left</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 bg-slate-900 rounded cursor-pointer border border-slate-700 hover:border-pink-500 transition">
+                        <input type="radio" name="attackType" value="pillar" class="accent-pink-500 w-4 h-4">
+                        <div>
+                            <div class="font-bold text-pink-400 text-xs">Expanding Pillar</div>
+                            <div class="text-[9px] text-slate-400">Vertical line expands into energy wall</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Group & Folder Actions -->
+            <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-700 flex flex-col gap-2">
+                <h2 class="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-1">
+                    📁 Folder Options
+                </h2>
+                <div class="text-[9px] text-slate-400">
+                    Group multiple items into a Folder unit.
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="btnGroup" class="bg-violet-600 hover:bg-violet-500 text-white font-bold py-1 px-1.5 rounded text-xs transition">
+                        📦 Group (Ctrl+G)
+                    </button>
+                    <button id="btnUngroup" class="bg-indigo-700 hover:bg-indigo-600 text-white font-bold py-1 px-1.5 rounded text-xs transition">
+                        🔓 Ungroup (Ctrl+U)
+                    </button>
+                </div>
+                <div class="text-[9px] text-slate-400 italic text-center">Double-click folder name in track list to rename it.</div>
+            </div>
+
+            <!-- Selection Tools -->
+            <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-700 flex flex-col gap-1.5">
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Selection Actions</h2>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="btnDuplicate" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-1 px-1.5 rounded text-xs transition">
+                        👯 Copy (Ctrl+D)
+                    </button>
+                    <button id="btnDeleteSelected" class="bg-red-700 hover:bg-red-600 text-white font-bold py-1 px-1.5 rounded text-xs transition">
+                        🗑️ Delete
+                    </button>
+                </div>
+                <div id="selectionCounter" class="text-center text-[9px] text-slate-400 italic">0 items selected</div>
+            </div>
+
+            <!-- Custom Recording Bind -->
+            <div>
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Record Shortcut</h2>
+                <div class="bg-slate-900 p-2.5 rounded border border-slate-700 flex flex-col gap-2">
+                    <div>
+                        <button id="btnBindKey" class="w-full bg-slate-800 border border-slate-600 hover:border-pink-500 rounded p-1 text-center text-pink-400 font-bold focus:outline-none transition text-xs">
+                            Press Space
+                        </button>
+                    </div>
+                    <div class="flex justify-between items-center bg-slate-800 p-1.5 rounded text-[10px]">
+                        <span class="text-slate-400">Rotation (Wheel):</span>
+                        <span class="text-white font-mono font-bold" id="rotDisplay">0°</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Zoom and Clean -->
+            <div class="flex flex-col gap-1">
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Timeline Zoom</h2>
+                <div class="flex items-center gap-2 bg-slate-900 p-1.5 rounded border border-slate-700">
+                    <span class="text-[9px] text-slate-400">Min</span>
+                    <input type="range" id="zoomSlider" min="50" max="350" value="100" class="w-full accent-pink-500">
+                    <span class="text-[9px] text-slate-400">Max</span>
+                </div>
+            </div>
+
+            <div class="mt-auto pt-1">
+                <button id="btnClear" class="w-full bg-slate-700 hover:bg-red-600 text-white text-[10px] py-1 px-2 rounded transition">
+                    Reset Editor Data
+                </button>
+            </div>
+        </aside>
+
+        <!-- Canvas Area -->
+        <section class="flex-1 flex items-center justify-center bg-slate-950 p-4 relative overflow-hidden" id="canvasContainer">
+            <!-- Canvas Object -->
+            <canvas id="gameCanvas" width="800" height="600" class="relative z-10"></canvas>
+
+            <!-- Playtest Escape Helper Overlay -->
+            <div id="playtestControls" class="absolute top-4 right-4 z-30 hidden flex items-center gap-3 bg-slate-900/90 p-2.5 rounded-lg border border-emerald-500/50 shadow-lg">
+                <span id="playerHits" class="text-pink-500 font-mono font-bold text-sm">HP: 4 / 4</span>
+                <span class="text-slate-400">|</span>
+                <button id="btnExitPlaytest" class="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3 py-1.5 rounded transition">
+                    🛑 STOP PLAYTEST
+                </button>
+            </div>
+            
+            <!-- Guidelines Overlay in Editor Mode -->
+            <div id="instructionOverlay" class="absolute bottom-4 left-4 z-20 pointer-events-none opacity-50 text-[10px] text-slate-400">
+                Select an attack tool to place | Click and drag the yellow crosshair center to edit placed attacks | Use Scroll Wheel to rotate selected beam
+            </div>
+        </section>
+    </main>
+
+    <!-- Dynamic DAW-like Resizable Timeline -->
+    <footer id="footerTimeline" class="h-64 min-h-[140px] max-h-[500px] bg-slate-900 border-t border-slate-700 flex flex-col relative z-20">
+        
+        <!-- RESIZER HANDLE BAR -->
+        <div id="timelineResizer" class="absolute top-0 left-0 right-0 h-1.5 bg-slate-700 hover:bg-pink-500 cursor-ns-resize transition-colors z-50" title="Drag to resize timeline vertically"></div>
+
+        <!-- Timeline Header with Centered Playback Controls -->
+        <div class="flex justify-between items-center px-4 py-2 bg-slate-800 border-b border-slate-700 text-xs pt-3 relative">
+            <span class="font-bold text-slate-300 tracking-wider">TRACK LAYERS</span>
+            
+            <!-- Playback Controls (Play, Pause, Rewind) centrally relocated -->
+            <div class="absolute left-1/2 -translate-x-1/2 flex items-center gap-1 bg-slate-950/80 px-3 py-1 rounded-full border border-slate-700 z-30 shadow-md">
+                <button id="btnRewind" class="text-slate-300 hover:text-white px-2 py-0.5 text-xs transition font-bold" title="Reset to Start">
+                    ⏮ Reset
+                </button>
+                <span class="text-slate-600">|</span>
+                <button id="btnTimelinePlay" class="text-pink-400 hover:text-pink-300 px-2.5 py-0.5 text-xs transition font-bold" title="Play">
+                    ▶ Play
+                </button>
+                <button id="btnTimelinePause" class="text-slate-400 hover:text-slate-300 px-2.5 py-0.5 text-xs transition font-bold" title="Pause">
+                    ⏸ Pause
+                </button>
+                <span class="text-slate-600">|</span>
+                <div class="text-[10px] font-mono text-slate-300 px-1" id="timeDisplay">00:00.00 / 00:00.00</div>
+            </div>
+
+            <!-- Legends -->
+            <div class="flex gap-4 text-slate-400 text-[10px]">
+                <span class="flex items-center gap-1"><span class="w-3 h-2 bg-red-500 rounded-sm inline-block"></span> Red = Warning</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-2 bg-cyan-500 rounded-sm inline-block"></span> Blue = Active</span>
+            </div>
+        </div>
+        
+        <!-- Timeline Workspace Split -->
+        <div class="flex-1 flex overflow-hidden">
+            <!-- Layers Labels Side -->
+            <div id="layersSidebar" class="w-48 bg-slate-900 border-r border-slate-700 flex flex-col overflow-y-auto select-none z-10 shadow-lg">
+                <!-- Preenchido dinamicamente via JS -->
+            </div>
+
+            <!-- Horizontal Track Scroll Area -->
+            <div class="flex-1 overflow-x-auto overflow-y-auto relative" id="timelineScroll">
+                <div id="timeline" class="timeline-track relative h-full min-w-full" style="width: 200%;">
+                    
+                    <!-- Time Ruler -->
+                    <div id="timeRuler" class="h-6 border-b border-slate-700/50 bg-slate-950/30 text-[9px] font-mono text-slate-500 relative"></div>
+                    
+                    <!-- Tracks Wrapper Container -->
+                    <div id="tracksContainer" class="flex flex-col relative">
+                        <!-- Cada camada criada fica aqui -->
+                    </div>
+
+                    <!-- Playhead (Estendido verticalmente por toda a timeline) -->
+                    <div id="playhead" class="absolute top-0 bottom-0 w-[2px] bg-yellow-400 z-40 pointer-events-none shadow-[0_0_8px_rgba(250,204,21,0.8)]" style="left: 0%;">
+                        <!-- Cabeça visível da agulha no ruler -->
+                        <div class="absolute -top-1 -left-1.5 w-3.5 h-3.5 bg-yellow-400 rounded-full border border-slate-900 shadow shadow-yellow-500/80"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Audio Element -->
+    <audio id="audioPlayer"></audio>
+
+<script>
+/**
+ * LÓGICA PRINCIPAL DO EDITOR JSAB ATUALIZADA COM SALVAMENTO .BMLV, GRUPOS E SUPORTE A ROTAÇÃO DE QUALQUER ATAQUE
+ */
+
+// --- Estado Global ---
+const state = {
+    attacks: [], // { id, type, time, warnDuration, activeDuration, x, y, rot, name, folderId }
+    folders: [], // { id, name, time, warnDuration, activeDuration }
+    duration: 60,
+    isPlaying: false,
+    selectedType: 'none', // 'none' para modo seleção/drag de crosshair padrão
+    bindKey: ' ',
+    isBinding: false,
+    mouseX: 400,
+    mouseY: 300,
+    isHoveringCanvas: false,
+    previewRotation: 0,
+    shakeIntensity: 0,
+    shakeDecay: 0.9,
+    pixelsPerSecond: 100,
+    
+    // Configurações Globais Adicionadas
+    disableWarnings: false,
+
+    // Propriedades de interação
+    selectedAttackIds: [], // Seleções de blocos de ataques regulares
+    selectedFolderIds: [], // Seleções de blocos de folders
+    draggedItem: null,
+    draggedItemsCache: [], // Cache de posições iniciais durante arrasto coletivo
+    isDraggingCrosshair: false, // Flag de arraste físico da mira no canvas
+
+    // Variáveis de Modo de Jogo (Editor vs Playtest)
+    mode: 'editor', // 'editor' ou 'playtest'
+    playtestIntroTime: 0, // Tempo de introdução mostrando créditos da fase
+    playtestActive: false,
+    playtestState: 'playing' // 'playing', 'dead'
+};
+
+let activeEntities = [];
+let debrisParticles = []; // Partículas de quebra do player ao tomar hits
+
+// Teclado para movimentação do Player no Playtest
+const keysPressed = {
+    w: false, a: false, s: false, d: false,
+    ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false
+};
+
+// --- Elementos da UI ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const audioPlayer = document.getElementById('audioPlayer');
+const timeDisplay = document.getElementById('timeDisplay');
+const timeline = document.getElementById('timeline');
+const playhead = document.getElementById('playhead');
+const timelineScroll = document.getElementById('timelineScroll');
+const audioInput = document.getElementById('audioInput');
+const audioName = document.getElementById('audioName');
+const btnBindKey = document.getElementById('btnBindKey');
+const rotDisplay = document.getElementById('rotDisplay');
+const btnClear = document.getElementById('btnClear');
+const zoomSlider = document.getElementById('zoomSlider');
+const layersSidebar = document.getElementById('layersSidebar');
+const tracksContainer = document.getElementById('tracksContainer');
+const timeRuler = document.getElementById('timeRuler');
+const selectionCounter = document.getElementById('selectionCounter');
+const btnDuplicate = document.getElementById('btnDuplicate');
+const btnDeleteSelected = document.getElementById('btnDeleteSelected');
+const footerTimeline = document.getElementById('footerTimeline');
+const timelineResizer = document.getElementById('timelineResizer');
+const chkDisableWarnings = document.getElementById('chkDisableWarnings');
+
+const btnGroup = document.getElementById('btnGroup');
+const btnUngroup = document.getElementById('btnUngroup');
+
+const btnSaveLevel = document.getElementById('btnSaveLevel');
+const levelLoaderInput = document.getElementById('levelLoaderInput');
+
+// Playback timeline buttons
+const btnRewind = document.getElementById('btnRewind');
+const btnTimelinePlay = document.getElementById('btnTimelinePlay');
+const btnTimelinePause = document.getElementById('btnTimelinePause');
+
+// Playtest inputs e overlays
+const btnPlaytest = document.getElementById('btnPlaytest');
+const playtestControls = document.getElementById('playtestControls');
+const btnExitPlaytest = document.getElementById('btnExitPlaytest');
+const playerHits = document.getElementById('playerHits');
+const levelNameInput = document.getElementById('levelNameInput');
+const levelAuthorInput = document.getElementById('levelAuthorInput');
+
+// --- Configurações Visuais ---
+const COLORS = {
+    bg: '#111111',
+    pink: '#FF3366',
+    pinkAlpha: 'rgba(255, 51, 102, 0.4)',
+    pinkWarn: 'rgba(255, 102, 153, 0.8)',
+    player: '#33CCFF'
+};
+
+// --- Estrutura do Player (WASD, HP quebrado e Dash) ---
+const player = {
+    x: 400,
+    y: 300,
+    size: 24, // Tamanho total composto por 4 blocos de 12x12
+    hp: 4, // 4 partes inteiras. Perde partes ao levar dano.
+    invincibleFrames: 0,
+    flashFrames: 0,
+    dashActive: false,
+    dashTimer: 0,
+    dashCooldown: 0,
+    dashDirX: 0,
+    dashDirY: 0,
+    speed: 260
+};
+
+// Partículas de quebra de quadrado do player (Debris)
+class Debris {
+    constructor(x, y, vx, vy) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.size = 8 + Math.random() * 6;
+        this.life = 1.0; // Vida em segundos
+        this.rot = Math.random() * Math.PI * 2;
+        this.vrot = (Math.random() - 0.5) * 10;
+    }
+    update(dt) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.vx *= 0.96; // Atrito
+        this.vy *= 0.96;
+        this.rot += this.vrot * dt;
+        this.life -= dt;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rot);
+        ctx.fillStyle = `rgba(51, 204, 255, ${this.life})`; // Cor do Player
+        ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+        ctx.restore();
+    }
+}
+
+// --- CLASSES DE ATAQUES ATUALIZADAS COM DETECÇÃO DE DESATIVAÇÃO DE AVISOS ---
+
+// 1. Feixe de Laser Tradicional (Beam)
+class BeamAttack {
+    constructor(data) {
+        this.data = data;
+        this.fadeDuration = 0.2;
+        this.width = 60;
+        this.length = 1500;
+        this.hasShaken = false;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration + this.fadeDuration;
+        
+        if (age < 0 || age > totalDuration) return false;
+        
+        if (age >= warnDur && !this.hasShaken) {
+            triggerShake(15);
+            this.hasShaken = true;
+        }
+        
+        if (state.mode === 'playtest' && state.playtestState === 'playing' && age >= warnDur && age < warnDur + this.data.activeDuration) {
+            this.checkCollision();
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+        ctx.translate(this.data.x, this.data.y);
+        ctx.rotate(this.data.rot * Math.PI / 180);
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            let progress = age / warnDur;
+            ctx.strokeStyle = COLORS.pinkWarn;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(-this.length/2, -this.width/2); ctx.lineTo(this.length/2, -this.width/2);
+            ctx.moveTo(-this.length/2, this.width/2); ctx.lineTo(this.length/2, this.width/2);
+            ctx.stroke();
+
+            ctx.fillStyle = `rgba(255, 51, 102, ${progress * 0.3})`;
+            ctx.fillRect(-this.length/2, -this.width/2 * progress, this.length, this.width * progress);
+        } else if (age < warnDur + this.data.activeDuration) {
+            ctx.fillStyle = 'white';
+            ctx.shadowColor = COLORS.pink;
+            ctx.shadowBlur = 20;
+            ctx.fillRect(-this.length/2, -this.width/2, this.length, this.width);
+            ctx.fillStyle = COLORS.pink;
+            ctx.shadowBlur = 0;
+            ctx.fillRect(-this.length/2, -this.width/2 + 5, this.length, this.width - 10);
+        } else {
+            let fadeAge = age - warnDur - this.data.activeDuration;
+            let fadeProgress = 1 - (fadeAge / this.fadeDuration);
+            ctx.fillStyle = `rgba(255, 51, 102, ${Math.max(0, fadeProgress)})`;
+            ctx.fillRect(-this.length/2, -this.width/2, this.length, this.width);
+        }
+        ctx.restore();
+    }
+    checkCollision() {
+        let dx = player.x - this.data.x;
+        let dy = player.y - this.data.y;
+        let rad = -this.data.rot * Math.PI / 180;
+        let localY = dx * Math.sin(rad) + dy * Math.cos(rad);
+        
+        if (Math.abs(localY) < (this.width / 2 + player.size / 2)) {
+            triggerPlayerHit();
+        }
+    }
+}
+
+// 2. Círculo Explosivo (Circle)
+class CircleAttack {
+    constructor(data) {
+        this.data = data;
+        this.hasShaken = false;
+        this.maxRadius = 100;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration;
+        
+        if (age < 0 || age > totalDuration) return false;
+        if (age >= warnDur && !this.hasShaken) {
+            triggerShake(8);
+            this.hasShaken = true;
+        }
+
+        if (state.mode === 'playtest' && state.playtestState === 'playing' && age >= warnDur) {
+            this.checkCollision(age, warnDur);
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+        ctx.translate(this.data.x, this.data.y);
+        ctx.rotate(this.data.rot * Math.PI / 180); // Suporte a rotação adicionado
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            let progress = age / warnDur;
+            let currentRad = this.maxRadius * (1.5 - progress * 0.5);
+            if (Math.floor(age * 10) % 2 === 0) {
+                ctx.strokeStyle = COLORS.pinkWarn;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, currentRad, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Cruz giratória baseada na rotação configurada
+                ctx.beginPath();
+                ctx.moveTo(-currentRad, 0); ctx.lineTo(currentRad, 0);
+                ctx.moveTo(0, -currentRad); ctx.lineTo(0, currentRad);
+                ctx.stroke();
+            }
+        } else {
+            let expAge = age - warnDur;
+            let expProgress = expAge / this.data.activeDuration;
+            let rad = this.maxRadius * (1 + expProgress * 0.5);
+            let alpha = Math.max(0, 1 - expProgress);
+            ctx.fillStyle = `rgba(255, 51, 102, ${alpha})`;
+            ctx.shadowColor = COLORS.pink;
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    checkCollision(age, warnDur) {
+        let expAge = age - warnDur;
+        let expProgress = expAge / this.data.activeDuration;
+        let rad = this.maxRadius * (1 + expProgress * 0.5);
+
+        let dist = Math.hypot(player.x - this.data.x, player.y - this.data.y);
+        if (dist < (rad + player.size / 2)) {
+            triggerPlayerHit();
+        }
+    }
+}
+
+// 3. Laser Deslizante / Parede (Sweep)
+class SweepAttack {
+    constructor(data) {
+        this.data = data;
+        this.hasShaken = false;
+        this.width = 40;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration;
+        if (age < 0 || age > totalDuration) return false;
+        if (age >= warnDur && !this.hasShaken) {
+            triggerShake(12);
+            this.hasShaken = true;
+        }
+
+        if (state.mode === 'playtest' && state.playtestState === 'playing' && age >= warnDur) {
+            this.checkCollision(age, warnDur);
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+        ctx.translate(this.data.x, this.data.y);
+        ctx.rotate(this.data.rot * Math.PI / 180); // Suporte a rotação total para cruzar em qualquer ângulo
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            if (Math.floor(age * 12) % 2 === 0) {
+                ctx.strokeStyle = COLORS.pinkWarn;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-600, 0);
+                ctx.lineTo(600, 0);
+                ctx.stroke();
+            }
+        } else {
+            let activeAge = age - warnDur;
+            let progress = activeAge / this.data.activeDuration;
+            // Desloca perpendicularmente baseando-se no eixo rotacionado
+            let currentOffset = -300 + (progress * 600);
+
+            ctx.fillStyle = 'white';
+            ctx.shadowColor = COLORS.pink;
+            ctx.shadowBlur = 15;
+            ctx.fillRect(-600, currentOffset - this.width/2, 1200, this.width);
+
+            ctx.fillStyle = COLORS.pink;
+            ctx.shadowBlur = 0;
+            ctx.fillRect(-600, currentOffset - this.width/2 + 6, 1200, this.width - 12);
+        }
+        ctx.restore();
+    }
+    checkCollision(age, warnDur) {
+        let activeAge = age - warnDur;
+        let progress = activeAge / this.data.activeDuration;
+        let currentOffset = -300 + (progress * 600);
+
+        // Converte posição do player para sistema local rotacionado do sweep
+        let dx = player.x - this.data.x;
+        let dy = player.y - this.data.y;
+        let rad = -this.data.rot * Math.PI / 180;
+        let localY = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+        if (Math.abs(localY - currentOffset) < (this.width / 2 + player.size / 2)) {
+            triggerPlayerHit();
+        }
+    }
+}
+
+// 4. Disparo de Projéteis em Cruz (Burst)
+class BurstAttack {
+    constructor(data) {
+        this.data = data;
+        this.hasShaken = false;
+        this.bullets = [];
+        this.bulletRad = 10;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration;
+        if (age < 0 || age > totalDuration) return false;
+
+        if (age >= warnDur && this.bullets.length === 0) {
+            triggerShake(6);
+            
+            // Direções da cruz de disparos rotacionadas no ângulo configurado
+            let baseAngle = (this.data.rot || 0) * Math.PI / 180;
+            const dirs = [
+                {x: Math.cos(baseAngle), y: Math.sin(baseAngle)}, 
+                {x: Math.cos(baseAngle + Math.PI/2), y: Math.sin(baseAngle + Math.PI/2)}, 
+                {x: Math.cos(baseAngle + Math.PI), y: Math.sin(baseAngle + Math.PI)}, 
+                {x: Math.cos(baseAngle + 3*Math.PI/2), y: Math.sin(baseAngle + 3*Math.PI/2)}
+            ];
+
+            dirs.forEach(dir => {
+                this.bullets.push({
+                    x: this.data.x,
+                    y: this.data.y,
+                    vx: dir.x * 350,
+                    vy: dir.y * 350
+                });
+            });
+        }
+
+        if (this.bullets.length > 0) {
+            let dt = 1/60; 
+            this.bullets.forEach(b => {
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+            });
+
+            if (state.mode === 'playtest' && state.playtestState === 'playing') {
+                this.checkCollision();
+            }
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            let progress = age / warnDur;
+            ctx.translate(this.data.x, this.data.y);
+            ctx.rotate(progress * Math.PI * 4 + (this.data.rot * Math.PI / 180));
+            
+            ctx.strokeStyle = COLORS.pinkWarn;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(-15, -15, 30, 30);
+        } else {
+            this.bullets.forEach(b => {
+                ctx.fillStyle = 'white';
+                ctx.shadowColor = COLORS.pink;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, this.bulletRad, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = COLORS.pink;
+                ctx.shadowBlur = 0;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+        ctx.restore();
+    }
+    checkCollision() {
+        this.bullets.forEach(b => {
+            let dist = Math.hypot(player.x - b.x, player.y - b.y);
+            if (dist < (this.bulletRad + player.size / 2)) {
+                triggerPlayerHit();
+            }
+        });
+    }
+}
+
+// 5. Scrolling Squares (Onda de Blocos Giratórios)
+class SquareWaveAttack {
+    constructor(data) {
+        this.data = data;
+        this.size = 28;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration;
+        if (age < 0 || age > totalDuration) return false;
+
+        if (state.mode === 'playtest' && state.playtestState === 'playing' && age >= warnDur) {
+            this.checkCollision(age, warnDur);
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+        ctx.translate(this.data.x, this.data.y);
+        ctx.rotate(this.data.rot * Math.PI / 180); // Permite guiar a direção de trânsito dos quadrados!
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            if (Math.floor(age * 10) % 2 === 0) {
+                ctx.strokeStyle = COLORS.pinkWarn;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(400, 0);
+                ctx.lineTo(150, 0);
+                ctx.stroke();
+            }
+        } else {
+            let activeAge = age - warnDur;
+            let progress = activeAge / this.data.activeDuration;
+            // Deslocamento de acordo com o vetor rotacionado
+            let currentOffset = 450 - (progress * 900);
+
+            ctx.translate(currentOffset, 0);
+            ctx.rotate(activeAge * 2.5);
+
+            ctx.fillStyle = 'white';
+            ctx.shadowColor = COLORS.pink;
+            ctx.shadowBlur = 15;
+            ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+
+            ctx.fillStyle = COLORS.pink;
+            ctx.shadowBlur = 0;
+            ctx.fillRect(-this.size/2 + 5, -this.size/2 + 5, this.size - 10, this.size - 10);
+        }
+        ctx.restore();
+    }
+    checkCollision(age, warnDur) {
+        let activeAge = age - warnDur;
+        let progress = activeAge / this.data.activeDuration;
+        let currentOffset = 450 - (progress * 900);
+
+        // Rotaciona coordenadas do player para o sistema local do trajeto rotacionado
+        let dx = player.x - this.data.x;
+        let dy = player.y - this.data.y;
+        let rad = -this.data.rot * Math.PI / 180;
+        let localX = dx * Math.cos(rad) - dy * Math.sin(rad);
+        let localY = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+        let dist = Math.hypot(localX - currentOffset, localY);
+        if (dist < (this.size / 2 + player.size / 2)) {
+            triggerPlayerHit();
+        }
+    }
+}
+
+// 6. Expanding Pillar (Coluna de Energia Vertical)
+class PillarAttack {
+    constructor(data) {
+        this.data = data;
+        this.maxWidth = 110;
+        this.hasShaken = false;
+    }
+    update(currentTime) {
+        let age = currentTime - this.data.time;
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+        let totalDuration = warnDur + this.data.activeDuration;
+        if (age < 0 || age > totalDuration) return false;
+        
+        if (age >= warnDur && !this.hasShaken) {
+            triggerShake(12);
+            this.hasShaken = true;
+        }
+
+        if (state.mode === 'playtest' && state.playtestState === 'playing' && age >= warnDur) {
+            this.checkCollision(age, warnDur);
+        }
+        return true;
+    }
+    draw(ctx, currentTime) {
+        let age = currentTime - this.data.time;
+        if (age < 0) return;
+        ctx.save();
+        ctx.translate(this.data.x, this.data.y);
+        ctx.rotate(this.data.rot * Math.PI / 180); // Permite rotacionar livremente a inclinação do pilar
+
+        let warnDur = (state.disableWarnings || this.data.warnDuration <= 0) ? 0 : this.data.warnDuration;
+
+        if (age < warnDur) {
+            if (Math.floor(age * 12) % 2 === 0) {
+                ctx.strokeStyle = COLORS.pinkWarn;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(0, -600);
+                ctx.lineTo(0, 600);
+                ctx.stroke();
+            }
+        } else {
+            let activeAge = age - warnDur;
+            let progress = activeAge / this.data.activeDuration;
+            let width = this.maxWidth * Math.sin(progress * Math.PI);
+
+            ctx.fillStyle = 'white';
+            ctx.shadowColor = COLORS.pink;
+            ctx.shadowBlur = 15;
+            ctx.fillRect(-width/2, -600, width, 1200);
+
+            ctx.fillStyle = COLORS.pink;
+            ctx.shadowBlur = 0;
+            ctx.fillRect(-width/2 + 5, -600, Math.max(0, width - 10), 1200);
+        }
+        ctx.restore();
+    }
+    checkCollision(age, warnDur) {
+        let activeAge = age - warnDur;
+        let progress = activeAge / this.data.activeDuration;
+        let width = this.maxWidth * Math.sin(progress * Math.PI);
+
+        // Transforma player para o sistema local inclinado
+        let dx = player.x - this.data.x;
+        let dy = player.y - this.data.y;
+        let rad = -this.data.rot * Math.PI / 180;
+        let localX = dx * Math.cos(rad) - dy * Math.sin(rad);
+
+        if (Math.abs(localX) < (width / 2 + player.size / 2)) {
+            triggerPlayerHit();
+        }
+    }
+}
+
+// --- Funções do Ciclo de Jogo e Playtest ---
+
+function triggerPlayerHit() {
+    if (player.invincibleFrames > 0 || state.playtestState === 'dead') return;
+
+    player.hp--;
+    player.invincibleFrames = 50; 
+    player.flashFrames = 50;
+    
+    playerHits.innerText = `HP: ${player.hp} / 4`;
+    triggerShake(25);
+
+    let burstDebrisCount = 8;
+    for(let i = 0; i < burstDebrisCount; i++) {
+        let ang = Math.random() * Math.PI * 2;
+        let speed = 100 + Math.random() * 200;
+        debrisParticles.push(new Debris(player.x, player.y, Math.cos(ang) * speed, Math.sin(ang) * speed));
+    }
+
+    if (player.hp <= 0) {
+        state.playtestState = 'dead';
+        setPlaybackState(false);
+    }
+}
+
+function startPlaytest() {
+    audioPlayer.pause();
+    state.isPlaying = false;
+    
+    state.mode = 'playtest';
+    state.playtestState = 'playing';
+    state.playtestIntroTime = 3.5;
+    
+    player.x = 400;
+    player.y = 300;
+    player.hp = 4;
+    player.invincibleFrames = 0;
+    player.flashFrames = 0;
+    player.dashActive = false;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
+    playerHits.innerText = `HP: 4 / 4`;
+
+    activeEntities = [];
+    debrisParticles = [];
+
+    playtestControls.classList.remove('hidden');
+    state.selectedAttackIds = [];
+    state.selectedFolderIds = [];
+    updateSelectionUI();
+}
+
+function stopPlaytest() {
+    state.mode = 'editor';
+    audioPlayer.pause();
+    state.isPlaying = false;
+    
+    if (audioPlayer.src) {
+        audioPlayer.currentTime = 0;
+    } else {
+        state.mockTime = 0;
+    }
+    
+    playtestControls.classList.add('hidden');
+    activeEntities = [];
+    debrisParticles = [];
+}
+
+// --- Funções de Spawning e Dados ---
+
+function triggerShake(intensity) {
+    state.shakeIntensity = intensity;
+}
+
+function spawnAttackData(time, x, y, type, rot) {
+    state.selectedAttackIds = [];
+    state.selectedFolderIds = [];
+    updateSelectionUI();
+
+    let warnDur = 1.0;
+    let activeDur = 0.4;
+    
+    if (type === 'beam') { warnDur = 1.2; activeDur = 0.3; }
+    if (type === 'sweep') { warnDur = 0.8; activeDur = 1.0; }
+    if (type === 'burst') { warnDur = 0.9; activeDur = 0.8; }
+    if (type === 'square_wave') { warnDur = 1.0; activeDur = 1.6; }
+    if (type === 'pillar') { warnDur = 0.8; activeDur = 0.6; }
+    
+    let label = "Attack";
+    if (type === 'beam') label = "Laser";
+    if (type === 'circle') label = "Circle";
+    if (type === 'sweep') label = "Sweep";
+    if (type === 'burst') label = "Burst";
+    if (type === 'square_wave') label = "Squares";
+    if (type === 'pillar') label = "Pillar";
+
+    const countOfType = state.attacks.filter(a => a.type === type).length + 1;
+    const readableName = `${label} #${countOfType}`;
+
+    const atk = {
+        id: Date.now() + Math.random(),
+        time: Math.max(0, time),
+        warnDuration: warnDur,
+        activeDuration: activeDur,
+        x: Math.round(x),
+        y: Math.round(y),
+        type: type,
+        rot: rot,
+        name: readableName,
+        folderId: null 
+    };
+    
+    state.attacks.push(atk);
+    state.attacks.sort((a, b) => a.time - b.time);
+    
+    deselectSpawningTool();
+    renderTimelineLayers();
+}
+
+function deselectSpawningTool() {
+    state.selectedType = 'none';
+    const radioNone = document.querySelector('input[name="attackType"][value="none"]');
+    if (radioNone) radioNone.checked = true;
+    
+    document.querySelectorAll('[name="attackType"]').forEach(r => {
+        r.closest('label').classList.remove('border-pink-500');
+        r.closest('label').classList.add('border-slate-700');
+    });
+    document.getElementById('labelToolNone').classList.replace('border-slate-700', 'border-pink-500');
+}
+
+function getAudioTime() {
+    return audioPlayer.src ? audioPlayer.currentTime : state.mockTime || 0;
+}
+
+function setPlaybackState(play) {
+    if (play) {
+        if(audioPlayer.src) {
+            audioPlayer.play();
+        }
+        state.isPlaying = true;
+    } else {
+        audioPlayer.pause();
+        state.isPlaying = false;
+    }
+}
+
+function formatTime(seconds) {
+    let m = Math.floor(seconds / 60).toString().padStart(2, '0');
+    let s = Math.floor(seconds % 60).toString().padStart(2, '0');
+    let ms = Math.floor((seconds % 1) * 100).toString().padStart(2, '0');
+    return `${m}:${s}.${ms}`;
+}
+
+// --- Funções de Notificação Toast (Para substituir alerts) ---
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `p-3 rounded-md shadow-lg font-bold text-xs pointer-events-auto transition duration-300 transform translate-y-2 opacity-0 select-none ${
+        type === 'success' ? 'bg-emerald-600 text-white border border-emerald-400' :
+        type === 'error' ? 'bg-red-600 text-white border border-red-400' : 'bg-slate-800 text-white border border-slate-600'
+    }`;
+    toast.innerText = message;
+    container.appendChild(toast);
+
+    // Fade in
+    setTimeout(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+    }, 10);
+
+    // Fade out e deleta
+    setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+// --- Funções de Grupo (Folders / CTRL+G / CTRL+U) ---
+
+function groupSelectedIntoFolder() {
+    if (state.selectedAttackIds.length < 2) {
+        showToast("Select at least 2 attacks to create a Folder!", "error");
+        return; 
+    }
+
+    const folderId = Date.now() + Math.random();
+    const folderName = `Folder #${state.folders.length + 1}`;
+
+    const childAttacks = state.selectedAttackIds.map(id => state.attacks.find(a => a.id === id));
+    
+    // Calcula os tempos iniciais de warning e active combinados do grupo mestre
+    const folderStart = Math.min(...childAttacks.map(a => a.time));
+    const folderEnd = Math.max(...childAttacks.map(a => a.time + a.warnDuration + a.activeDuration));
+    const avgWarnEnd = Math.min(...childAttacks.map(a => a.time + a.warnDuration));
+
+    const totalSpan = folderEnd - folderStart;
+    const initialWarn = Math.max(0.1, avgWarnEnd - folderStart);
+    const initialActive = Math.max(0.1, totalSpan - initialWarn);
+
+    state.folders.push({
+        id: folderId,
+        name: folderName,
+        time: folderStart,
+        warnDuration: initialWarn,
+        activeDuration: initialActive
+    });
+
+    state.selectedAttackIds.forEach(id => {
+        const atk = state.attacks.find(a => a.id === id);
+        if (atk) {
+            atk.folderId = folderId;
+        }
+    });
+
+    // Limpa seleção e seleciona o folder criado
+    state.selectedAttackIds = [];
+    state.selectedFolderIds = [folderId];
+
+    showToast(`Created ${folderName}!`, "success");
+    renderTimelineLayers();
+    updateSelectionUI();
+}
+
+function ungroupSelectedFolder() {
+    if (state.selectedFolderIds.length === 0) return;
+
+    state.selectedFolderIds.forEach(folderId => {
+        state.attacks.forEach(atk => {
+            if (atk.folderId === folderId) {
+                atk.folderId = null;
+            }
+        });
+        state.folders = state.folders.filter(f => f.id !== folderId);
+    });
+
+    state.selectedFolderIds = [];
+    showToast("Ungrouped selected folders!", "info");
+    renderTimelineLayers();
+    updateSelectionUI();
+}
+
+// --- Funções de Seleção, Edição em Grupo e Duplicação ---
+
+function handleSelectionClick(e, id) {
+    if (e.ctrlKey || e.shiftKey) {
+        if (state.selectedAttackIds.includes(id)) {
+            state.selectedAttackIds = state.selectedAttackIds.filter(selId => selId !== id);
+        } else {
+            state.selectedAttackIds.push(id);
+        }
+    } else {
+        state.selectedAttackIds = [id];
+        state.selectedFolderIds = []; 
+    }
+    updateSelectionUI();
+}
+
+function updateSelectionUI() {
+    document.querySelectorAll('[data-attack-id]').forEach(el => {
+        const id = parseFloat(el.getAttribute('data-attack-id'));
+        if (state.selectedAttackIds.includes(id)) {
+            el.classList.add('selected-block');
+        } else {
+            el.classList.remove('selected-block');
+        }
+    });
+
+    document.querySelectorAll('[data-folder-id]').forEach(el => {
+        const id = parseFloat(el.getAttribute('data-folder-id'));
+        if (state.selectedFolderIds.includes(id)) {
+            el.classList.add('folder-selected');
+        } else {
+            el.classList.remove('folder-selected');
+        }
+    });
+
+    const totalCount = state.selectedAttackIds.length + state.selectedFolderIds.length;
+    selectionCounter.innerText = `${totalCount} item(s) selected`;
+}
+
+function deleteSelected() {
+    if (state.selectedAttackIds.length === 0 && state.selectedFolderIds.length === 0) return;
+
+    if (state.selectedAttackIds.length > 0) {
+        state.attacks = state.attacks.filter(a => !state.selectedAttackIds.includes(a.id));
+        activeEntities = activeEntities.filter(e => !state.selectedAttackIds.includes(e.data.id));
+        state.selectedAttackIds = [];
+    }
+
+    if (state.selectedFolderIds.length > 0) {
+        state.selectedFolderIds.forEach(folderId => {
+            state.attacks = state.attacks.filter(a => a.folderId !== folderId);
+            state.folders = state.folders.filter(f => f.id !== folderId);
+        });
+        state.selectedFolderIds = [];
+    }
+    
+    renderTimelineLayers();
+    updateSelectionUI();
+}
+
+function duplicateSelected() {
+    if (state.selectedAttackIds.length === 0 && state.selectedFolderIds.length === 0) return;
+
+    let duplicatedIds = [];
+    let copies = [];
+
+    state.selectedAttackIds.forEach(id => {
+        const original = state.attacks.find(a => a.id === id);
+        if (original) {
+            const copy = {
+                ...original,
+                id: Date.now() + Math.random() + copies.length,
+                time: original.time + 1.0, 
+                name: original.name + " (Copy)"
+            };
+            copies.push(copy);
+            duplicatedIds.push(copy.id);
+        }
+    });
+
+    state.selectedFolderIds.forEach(folderId => {
+        const originalFolder = state.folders.find(f => f.id === folderId);
+        if (originalFolder) {
+            const newFolderId = Date.now() + Math.random() + copies.length;
+            state.folders.push({
+                id: newFolderId,
+                name: originalFolder.name + " (Copy)",
+                time: originalFolder.time + 1.0,
+                warnDuration: originalFolder.warnDuration,
+                activeDuration: originalFolder.activeDuration
+            });
+
+            state.attacks.forEach(atk => {
+                if (atk.folderId === folderId) {
+                    const copyAtk = {
+                        ...atk,
+                        id: Date.now() + Math.random() + copies.length,
+                        time: atk.time + 1.0,
+                        folderId: newFolderId
+                    };
+                    copies.push(copyAtk);
+                }
+            });
+        }
+    });
+
+    state.attacks.push(...copies);
+    state.attacks.sort((a, b) => a.time - b.time);
+
+    state.selectedAttackIds = duplicatedIds;
+
+    renderTimelineLayers();
+    updateSelectionUI();
+}
+
+// --- Lógica de Escala Proporcional para o Grupo de Ataques do Folder ---
+function scaleFolderChildren(folderId, oldTime, oldWarn, oldActive, newTime, newWarn, newActive) {
+    const children = state.attacks.filter(a => a.folderId === folderId);
+    children.forEach(a => {
+        // Distância inicial relativa ao início do folder
+        let relStart = a.time - oldTime;
+        let relWarnEnd = (a.time + a.warnDuration) - oldTime;
+        let relActiveEnd = (a.time + a.warnDuration + a.activeDuration) - oldTime;
+
+        // Proporções de tamanho com segurança
+        let normStart = oldWarn > 0 ? Math.min(1, relStart / oldWarn) : 0;
+        let normWarnEnd = oldWarn > 0 ? Math.min(1, relWarnEnd / oldWarn) : 0;
+        
+        let normActiveStart = oldActive > 0 ? Math.min(1, (relWarnEnd - oldWarn) / oldActive) : 0;
+        let normActiveEnd = oldActive > 0 ? Math.min(1, (relActiveEnd - oldWarn) / oldActive) : 0;
+
+        // Garante coerência se o warning sumiu
+        if (relStart >= oldWarn) {
+            normStart = 1;
+            normWarnEnd = 1;
+        }
+
+        // Calcula novas posições e durações absolutas
+        let newRelStart = normStart * newWarn;
+        let newRelWarnEnd = normWarnEnd * newWarn;
+        let newRelActiveStart = newWarn + Math.max(0, normActiveStart * newActive);
+        let newRelActiveEnd = newWarn + Math.max(0, normActiveEnd * newActive);
+
+        a.time = newTime + newRelStart;
+        a.warnDuration = Math.max(0, newRelWarnEnd - newRelStart);
+        a.activeDuration = Math.max(0.1, newRelActiveEnd - newRelActiveStart);
+    });
+}
+
+// --- Renderização da Timeline DAW ---
+
+function updateTimelineWidth() {
+    const totalWidth = state.duration * state.pixelsPerSecond;
+    timeline.style.width = `${totalWidth}px`;
+    renderTimeRuler();
+}
+
+function renderTimeRuler() {
+    timeRuler.innerHTML = '';
+    const step = 1;
+    const duration = state.duration;
+    
+    for (let i = 0; i <= duration; i += step) {
+        let el = document.createElement('div');
+        el.className = 'absolute top-0 bottom-0 border-l border-slate-700/40 pl-1 pt-1 pointer-events-none select-none';
+        el.style.left = `${i * state.pixelsPerSecond}px`;
+        el.innerText = `${i}s`;
+        timeRuler.appendChild(el);
+    }
+}
+
+// Reconstrói a hierarquia de camadas (Folders e Attacks)
+function renderTimelineLayers() {
+    layersSidebar.innerHTML = '';
+    tracksContainer.innerHTML = '';
+
+    // Renderiza primeiro as Pastas (Folders)
+    state.folders.forEach(folder => {
+        // 1. Sidebar Row do Folder
+        const sidebarFolderRow = document.createElement('div');
+        sidebarFolderRow.className = "h-11 min-h-[44px] bg-violet-950/80 border-b border-violet-800/50 flex justify-between items-center px-3 text-[11px] gap-1 shadow-sm";
+        
+        const folderInfo = document.createElement('div');
+        folderInfo.className = "flex flex-col truncate cursor-pointer w-full";
+        folderInfo.addEventListener('click', (e) => handleFolderSelectionClick(e, folder.id));
+        
+        folderInfo.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            const newName = prompt("Enter new folder name:", folder.name);
+            if (newName && newName.trim() !== "") {
+                folder.name = newName.trim();
+                renderTimelineLayers();
+            }
+        });
+
+        const folderNameEl = document.createElement('span');
+        folderNameEl.className = "font-bold text-violet-200 truncate flex items-center gap-1";
+        folderNameEl.innerHTML = `📁 ${folder.name}`;
+        
+        const childAttacksCount = state.attacks.filter(a => a.folderId === folder.id).length;
+        const folderMetaEl = document.createElement('span');
+        folderMetaEl.className = "text-[9px] text-violet-400 font-mono";
+        folderMetaEl.innerText = `${childAttacksCount} item(s) grouped`;
+
+        folderInfo.appendChild(folderNameEl);
+        folderInfo.appendChild(folderMetaEl);
+
+        const btnDelFolder = document.createElement('button');
+        btnDelFolder.className = "text-slate-500 hover:text-red-500 hover:bg-slate-700/50 rounded p-1 transition";
+        btnDelFolder.innerHTML = `
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+        `;
+        btnDelFolder.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.selectedFolderIds = [folder.id];
+            deleteSelected();
+        });
+
+        sidebarFolderRow.appendChild(folderInfo);
+        sidebarFolderRow.appendChild(btnDelFolder);
+        layersSidebar.appendChild(sidebarFolderRow);
+
+        // 2. Track Row do Folder (Barra representativa)
+        const trackFolderRow = document.createElement('div');
+        trackFolderRow.className = "h-11 min-h-[44px] border-b border-violet-900/40 relative bg-violet-950/20 w-full";
+
+        // Cria o bloco visual do folder
+        const folderBlock = document.createElement('div');
+        folderBlock.className = "absolute top-1.5 bottom-1.5 folder-block rounded flex overflow-hidden shadow-md select-none cursor-pointer group";
+        folderBlock.setAttribute('data-folder-id', folder.id);
+        
+        const folderLeft = folder.time * state.pixelsPerSecond;
+        const warnWidth = folder.warnDuration * state.pixelsPerSecond;
+        const activeWidth = folder.activeDuration * state.pixelsPerSecond;
+        const totalWidth = warnWidth + activeWidth;
+
+        folderBlock.style.left = `${folderLeft}px`;
+        folderBlock.style.width = `${totalWidth}px`;
+
+        folderBlock.addEventListener('mousedown', (e) => {
+            if (e.target.classList.contains('drag-handle')) return;
+            handleFolderSelectionClick(e, folder.id);
+        });
+
+        // Divisão de Warning Interna do Folder
+        const fWarnPart = document.createElement('div');
+        fWarnPart.className = "h-full bg-red-600/50 hover:bg-red-600 flex items-center justify-center text-[8px] font-bold border-r border-violet-900/50 relative overflow-hidden select-none transition-all duration-150 px-1";
+        fWarnPart.style.width = `${warnWidth}px`;
+        fWarnPart.innerText = "WARN";
+
+        // Divisão de Active Interna do Folder
+        const fActivePart = document.createElement('div');
+        fActivePart.className = "h-full bg-cyan-600/50 hover:bg-cyan-600 flex items-center justify-center text-[8px] font-bold relative overflow-hidden select-none transition-all duration-150 px-1 flex-1";
+        fActivePart.innerText = "ACTIVE";
+
+        folderBlock.appendChild(fWarnPart);
+        folderBlock.appendChild(fActivePart);
+
+        // Handles de arrasto na barra do Folder (Arrastar move e redimensiona todos os filhos mestre proporcionalmente!)
+        const fHandleLeft = document.createElement('div');
+        fHandleLeft.className = "drag-handle drag-handle-left absolute left-0 top-0 bottom-0 w-2 bg-red-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+        fHandleLeft.addEventListener('mousedown', (e) => startFolderDrag(e, folder, 'left'));
+
+        const fHandleMid = document.createElement('div');
+        fHandleMid.className = "drag-handle drag-handle-mid absolute top-0 bottom-0 w-2 bg-yellow-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+        fHandleMid.style.left = `${warnWidth - 4}px`;
+        fHandleMid.addEventListener('mousedown', (e) => startFolderDrag(e, folder, 'mid'));
+
+        const fHandleRight = document.createElement('div');
+        fHandleRight.className = "drag-handle drag-handle-right absolute right-0 top-0 bottom-0 w-2 bg-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+        fHandleRight.addEventListener('mousedown', (e) => startFolderDrag(e, folder, 'right'));
+
+        folderBlock.appendChild(fHandleLeft);
+        folderBlock.appendChild(fHandleMid);
+        folderBlock.appendChild(fHandleRight);
+
+        trackFolderRow.appendChild(folderBlock);
+        tracksContainer.appendChild(trackFolderRow);
+    });
+
+    // Renderiza Apenas os Ataques Soltos (Ataques com folderId são ocultados da timeline, mas tocam normalmente)
+    state.attacks.forEach((atk) => {
+        if (atk.folderId !== null) return; // OCULTA ATAQUES QUE ESTÃO DENTRO DE FOLDERS
+        
+        // 1. Sidebar Row
+        const sidebarRow = document.createElement('div');
+        sidebarRow.className = `h-11 min-h-[44px] bg-slate-800 border-b border-slate-700 flex justify-between items-center px-3 text-[11px] gap-1 shadow-sm`;
+        
+        const infoDiv = document.createElement('div');
+        infoDiv.className = "flex flex-col truncate cursor-pointer";
+        infoDiv.addEventListener('click', (e) => handleSelectionClick(e, atk.id));
+        
+        const labelName = document.createElement('span');
+        labelName.className = "font-bold text-slate-200 truncate";
+        labelName.innerText = atk.name;
+        
+        const labelMeta = document.createElement('span');
+        labelMeta.className = "text-[9px] text-pink-400 font-mono";
+        labelMeta.innerText = `@ ${atk.time.toFixed(2)}s`;
+
+        infoDiv.appendChild(labelName);
+        infoDiv.appendChild(labelMeta);
+
+        const btnDelete = document.createElement('button');
+        btnDelete.className = "text-slate-500 hover:text-red-500 hover:bg-slate-700 rounded p-1 transition";
+        btnDelete.innerHTML = `
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+        `;
+        btnDelete.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeAttack(atk.id);
+        });
+
+        sidebarRow.appendChild(infoDiv);
+        sidebarRow.appendChild(btnDelete);
+        layersSidebar.appendChild(sidebarRow);
+
+        // 2. Track Row
+        const trackRow = document.createElement('div');
+        trackRow.className = `h-11 min-h-[44px] border-b border-slate-800/80 relative w-full bg-slate-900/40`;
+
+        const block = createAttackBlockElement(atk);
+        trackRow.appendChild(block);
+
+        tracksContainer.appendChild(trackRow);
+    });
+
+    updateSelectionUI();
+}
+
+function removeAttack(id) {
+    state.attacks = state.attacks.filter(a => a.id !== id);
+    activeEntities = activeEntities.filter(e => e.data.id !== id);
+    state.selectedAttackIds = state.selectedAttackIds.filter(selId => selId !== id);
+    renderTimelineLayers();
+    updateSelectionUI();
+}
+
+function createAttackBlockElement(atk) {
+    const block = document.createElement('div');
+    block.className = "absolute top-1.5 bottom-1.5 bg-slate-800 border border-slate-700/50 rounded flex overflow-hidden shadow-md select-none group";
+    block.setAttribute('data-attack-id', atk.id);
+    
+    const startX = atk.time * state.pixelsPerSecond;
+    const warnWidth = atk.warnDuration * state.pixelsPerSecond;
+    const activeWidth = atk.activeDuration * state.pixelsPerSecond;
+    
+    const totalWidth = (state.disableWarnings || atk.warnDuration <= 0 ? 0 : warnWidth) + activeWidth;
+
+    block.style.left = `${startX}px`;
+    block.style.width = `${totalWidth}px`;
+
+    block.addEventListener('mousedown', (e) => {
+        if (e.target.classList.contains('drag-handle') || e.target.classList.contains('del-btn')) return;
+        handleSelectionClick(e, atk.id);
+    });
+
+    if (!state.disableWarnings && atk.warnDuration > 0) {
+        const redPart = document.createElement('div');
+        redPart.className = "h-full bg-red-600/70 hover:bg-red-600 flex items-center justify-between text-[8px] font-bold border-r border-slate-900/50 relative overflow-hidden select-none transition-colors duration-150 px-1";
+        redPart.style.width = `${warnWidth}px`;
+        
+        const label = document.createElement('span');
+        label.innerText = "WARN";
+        redPart.appendChild(label);
+
+        const delWarnBtn = document.createElement('button');
+        delWarnBtn.className = "del-btn text-white bg-red-900/80 hover:bg-red-900 px-1 rounded text-[7px] leading-tight transition opacity-0 group-hover:opacity-100";
+        delWarnBtn.innerText = "×";
+        delWarnBtn.title = "Remove warning for this attack";
+        delWarnBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            atk.warnDuration = 0;
+            activeEntities = [];
+            renderTimelineLayers();
+        });
+        redPart.appendChild(delWarnBtn);
+
+        redPart.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            atk.warnDuration = 0;
+            activeEntities = [];
+            renderTimelineLayers();
+        });
+
+        block.appendChild(redPart);
+    }
+
+    const bluePart = document.createElement('div');
+    bluePart.className = "h-full bg-cyan-600/70 hover:bg-cyan-600 flex items-center justify-between text-[8px] font-bold relative overflow-hidden select-none transition-colors duration-150 px-1.5 flex-1";
+    
+    const blueLabel = document.createElement('span');
+    blueLabel.innerText = "ACTIVE";
+    bluePart.appendChild(blueLabel);
+
+    const delAllBtn = document.createElement('button');
+    delAllBtn.className = "del-btn text-white bg-cyan-900/80 hover:bg-cyan-900 px-1 rounded text-[7px] leading-tight transition opacity-0 group-hover:opacity-100";
+    delAllBtn.innerText = "×";
+    delAllBtn.title = "Delete entire attack";
+    delAllBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeAttack(atk.id);
+    });
+    bluePart.appendChild(delAllBtn);
+
+    bluePart.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        removeAttack(atk.id);
+    });
+
+    block.appendChild(bluePart);
+
+    const handleLeft = document.createElement('div');
+    handleLeft.className = "drag-handle drag-handle-left absolute left-0 top-0 bottom-0 w-2 bg-red-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+    handleLeft.addEventListener('mousedown', (e) => startBlockDrag(e, atk, 'left'));
+    block.appendChild(handleLeft);
+
+    if (!state.disableWarnings && atk.warnDuration > 0) {
+        const handleMid = document.createElement('div');
+        handleMid.className = "drag-handle drag-handle-mid absolute top-0 bottom-0 w-2 bg-yellow-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+        handleMid.style.left = `${warnWidth - 4}px`;
+        handleMid.addEventListener('mousedown', (e) => startBlockDrag(e, atk, 'mid'));
+        block.appendChild(handleMid);
+    }
+
+    const handleRight = document.createElement('div');
+    handleRight.className = "drag-handle drag-handle-right absolute right-0 top-0 bottom-0 w-2 bg-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-white";
+    handleRight.addEventListener('mousedown', (e) => startBlockDrag(e, atk, 'right'));
+    block.appendChild(handleRight);
+
+    return block;
+}
+
+// Lógica de Movimento e Escala de Blocos Individuais/Coletivos
+function startBlockDrag(e, atk, part) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!state.selectedAttackIds.includes(atk.id)) {
+        state.selectedAttackIds = [atk.id];
+        state.selectedFolderIds = []; 
+        updateSelectionUI();
+    }
+
+    state.draggedItemsCache = state.selectedAttackIds.map(id => {
+        const item = state.attacks.find(a => a.id === id);
+        return {
+            id: item.id,
+            initialTime: item.time,
+            initialWarn: item.warnDuration,
+            initialActive: item.activeDuration
+        };
+    });
+
+    state.draggedItem = {
+        type: 'attack',
+        attack: atk,
+        part: part,
+        startMouseX: e.clientX
+    };
+
+    document.addEventListener('mousemove', handleBlockDrag);
+    document.addEventListener('mouseup', endBlockDrag);
+}
+
+function handleBlockDrag(e) {
+    if (!state.draggedItem) return;
+
+    const drag = state.draggedItem;
+    const deltaX = e.clientX - drag.startMouseX;
+    const deltaTime = deltaX / state.pixelsPerSecond;
+
+    state.draggedItemsCache.forEach(cached => {
+        const atk = state.attacks.find(a => a.id === cached.id);
+        if (!atk) return;
+
+        if (drag.part === 'left') {
+            atk.time = Math.max(0, cached.initialTime + deltaTime);
+        } else if (drag.part === 'mid') {
+            atk.warnDuration = Math.max(0, cached.initialWarn + deltaTime);
+        } else if (drag.part === 'right') {
+            atk.activeDuration = Math.max(0.1, cached.initialActive + deltaTime);
+        }
+    });
+
+    activeEntities = []; 
+    renderTimelineLayers();
+}
+
+function endBlockDrag() {
+    state.draggedItem = null;
+    state.draggedItemsCache = [];
+    document.removeEventListener('mousemove', handleBlockDrag);
+    document.removeEventListener('mouseup', endBlockDrag);
+}
+
+// Arrastar e Redimensionar Folder (Ataques filhos escalam junto de forma síncrona!)
+function startFolderDrag(e, folder, part) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!state.selectedFolderIds.includes(folder.id)) {
+        state.selectedFolderIds = [folder.id];
+        state.selectedAttackIds = []; 
+        updateSelectionUI();
+    }
+
+    const childAttacks = state.attacks.filter(a => a.folderId === folder.id);
+
+    state.draggedItemsCache = childAttacks.map(atk => ({
+        id: atk.id,
+        initialTime: atk.time,
+        initialWarn: atk.warnDuration,
+        initialActive: atk.activeDuration
+    }));
+
+    state.draggedItem = {
+        type: 'folder',
+        folder: folder,
+        part: part,
+        initialTime: folder.time,
+        initialWarn: folder.warnDuration,
+        initialActive: folder.activeDuration,
+        startMouseX: e.clientX
+    };
+
+    document.addEventListener('mousemove', handleFolderDrag);
+    document.addEventListener('mouseup', endFolderDrag);
+}
+
+function handleFolderDrag(e) {
+    if (!state.draggedItem || state.draggedItem.type !== 'folder') return;
+
+    const drag = state.draggedItem;
+    const deltaX = e.clientX - drag.startMouseX;
+    const deltaTime = deltaX / state.pixelsPerSecond;
+
+    const folder = state.folders.find(f => f.id === drag.folder.id);
+    if (!folder) return;
+
+    let newTime = folder.time;
+    let newWarn = folder.warnDuration;
+    let newActive = folder.activeDuration;
+
+    if (drag.part === 'left') {
+        newTime = Math.max(0, drag.initialTime + deltaTime);
+        folder.time = newTime;
+
+        // Mover o folder desloca todos os filhos de forma estrita sem esticá-los
+        state.draggedItemsCache.forEach(cached => {
+            const childAtk = state.attacks.find(a => a.id === cached.id);
+            if (childAtk) {
+                childAtk.time = Math.max(0, cached.initialTime + deltaTime);
+            }
+        });
+    } else if (drag.part === 'mid') {
+        newWarn = Math.max(0.1, drag.initialWarn + deltaTime);
+        folder.warnDuration = newWarn;
+
+        // Escala proporcional dos filhos na fase Warning
+        scaleFolderChildren(folder.id, drag.initialTime, drag.initialWarn, drag.initialActive, newTime, newWarn, newActive);
+    } else if (drag.part === 'right') {
+        newActive = Math.max(0.1, drag.initialActive + deltaTime);
+        folder.activeDuration = newActive;
+
+        // Escala proporcional dos filhos na fase Active
+        scaleFolderChildren(folder.id, drag.initialTime, drag.initialWarn, drag.initialActive, newTime, newWarn, newActive);
+    }
+
+    activeEntities = [];
+    renderTimelineLayers();
+}
+
+function handleFolderSelectionClick(e, id) {
+    if (e.ctrlKey || e.shiftKey) {
+        if (state.selectedFolderIds.includes(id)) {
+            state.selectedFolderIds = state.selectedFolderIds.filter(selId => selId !== id);
+        } else {
+            state.selectedFolderIds.push(id);
+        }
+    } else {
+        state.selectedFolderIds = [id];
+        state.selectedAttackIds = []; 
+    }
+    updateSelectionUI();
+}
+
+function endFolderDrag() {
+    state.draggedItem = null;
+    state.draggedItemsCache = [];
+    document.removeEventListener('mousemove', handleFolderDrag);
+    document.removeEventListener('mouseup', endFolderDrag);
+}
+
+// --- Funções de Import / Export (.bmlv) ---
+
+function exportLevel() {
+    const levelData = {
+        levelName: levelNameInput.value.trim(),
+        levelAuthor: levelAuthorInput.value.trim(),
+        disableWarnings: state.disableWarnings,
+        duration: state.duration,
+        folders: state.folders,
+        attacks: state.attacks
+    };
+
+    const json = JSON.stringify(levelData, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${levelData.levelName.replace(/[\s\W]+/g, '_') || 'JSAB_Level'}.bmlv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    showToast("Level saved successfully!", "success");
+}
+
+function importLevel(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+        try {
+            const data = JSON.parse(evt.target.result);
+            
+            // Valida estrutura básica
+            if (!data.attacks || !Array.isArray(data.attacks)) {
+                throw new Error("Invalid file structure. Missing attack data.");
+            }
+
+            // Restaura dados de fase
+            levelNameInput.value = data.levelName || "New Beat";
+            levelAuthorInput.value = data.levelAuthor || "Unknown Creator";
+            state.disableWarnings = !!data.disableWarnings;
+            chkDisableWarnings.checked = state.disableWarnings;
+            state.duration = data.duration || 60;
+            state.folders = data.folders || [];
+            state.attacks = data.attacks;
+
+            // Limpeza de seleções e buffers de renderizador
+            state.selectedAttackIds = [];
+            state.selectedFolderIds = [];
+            activeEntities = [];
+            
+            updateTimelineWidth();
+            renderTimelineLayers();
+            updateSelectionUI();
+
+            showToast("Level loaded successfully!", "success");
+        } catch (err) {
+            showToast(`Error loading file: ${err.message}`, "error");
+        }
+    };
+    reader.readAsText(file);
+    e.target.value = ''; // Libera input para re-carregar
+}
+
+// --- REDIMENSIONADOR VERTICAL DA TIMELINE ---
+
+let isResizingFooter = false;
+timelineResizer.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    isResizingFooter = true;
+    document.addEventListener('mousemove', handleFooterResize);
+    document.addEventListener('mouseup', stopFooterResize);
+});
+
+function handleFooterResize(e) {
+    if (!isResizingFooter) return;
+    const windowHeight = window.innerHeight;
+    const newHeight = windowHeight - e.clientY;
+    
+    if (newHeight >= 140 && newHeight <= 500) {
+        footerTimeline.style.height = `${newHeight}px`;
+    }
+}
+
+function stopFooterResize() {
+    isResizingFooter = false;
+    document.removeEventListener('mousemove', handleFooterResize);
+    document.removeEventListener('mouseup', stopFooterResize);
+}
+
+
+// --- Atualização e Renderização (Game Loop) ---
+
+let lastTime = 0;
+function loop(timestamp) {
+    requestAnimationFrame(loop);
+
+    let dt = (timestamp - lastTime) / 1000;
+    if(dt > 0.1) dt = 0.1;
+    lastTime = timestamp;
+
+    let currentTime = getAudioTime();
+
+    if (state.mode === 'playtest') {
+        if (state.playtestIntroTime > 0) {
+            state.playtestIntroTime -= dt;
+            currentTime = 0; 
+        } else if (state.playtestState === 'playing') {
+            if (!state.isPlaying) {
+                setPlaybackState(true);
+            }
+            
+            if (state.isPlaying && !audioPlayer.src) {
+                state.mockTime = (state.mockTime || 0) + dt;
+                currentTime = state.mockTime;
+                if (state.mockTime > state.duration) stopPlaytest();
+            } else if (audioPlayer.src && state.isPlaying) {
+                currentTime = audioPlayer.currentTime;
+            }
+
+            // CONTROLES DE MOVIMENTAÇÃO WASD:
+            let dx = 0;
+            let dy = 0;
+            if (keysPressed.w || keysPressed.ArrowUp) dy -= 1;
+            if (keysPressed.s || keysPressed.ArrowDown) dy += 1;
+            if (keysPressed.a || keysPressed.ArrowLeft) dx -= 1;
+            if (keysPressed.d || keysPressed.ArrowRight) dx += 1;
+
+            if (dx !== 0 && dy !== 0) {
+                dx *= 0.7071;
+                dy *= 0.7071;
+            }
+
+            if (player.dashCooldown > 0) player.dashCooldown -= dt;
+
+            if (player.dashActive) {
+                player.dashTimer -= dt;
+                player.x += player.dashDirX * 800 * dt; 
+                player.y += player.dashDirY * 800 * dt;
+                
+                if (Math.random() < 0.4) {
+                    debrisParticles.push(new Debris(player.x, player.y, -player.dashDirX * 100, -player.dashDirY * 100));
+                }
+
+                if (player.dashTimer <= 0) {
+                    player.dashActive = false;
+                }
+            } else {
+                player.x += dx * player.speed * dt;
+                player.y += dy * player.speed * dt;
+            }
+
+            player.x = Math.max(player.size / 2, Math.min(800 - player.size / 2, player.x));
+            player.y = Math.max(player.size / 2, Math.min(600 - player.size / 2, player.y));
+
+            if (player.invincibleFrames > 0) player.invincibleFrames--;
+            if (player.flashFrames > 0) player.flashFrames--;
+        }
+    } else {
+        if (state.isPlaying && !audioPlayer.src) {
+            state.mockTime = (state.mockTime || 0) + dt;
+            currentTime = state.mockTime;
+            if (state.mockTime > state.duration) setPlaybackState(false); 
+        } else if (audioPlayer.src && state.isPlaying) {
+            currentTime = audioPlayer.currentTime;
+        }
+    }
+
+    playhead.style.left = `${(currentTime * state.pixelsPerSecond)}px`;
+    
+    if(state.isPlaying) {
+        let posPx = (currentTime * state.pixelsPerSecond);
+        let containerWidth = timelineScroll.clientWidth;
+        if (posPx > timelineScroll.scrollLeft + containerWidth * 0.7) {
+            timelineScroll.scrollLeft = posPx - containerWidth * 0.2;
+        }
+    }
+
+    // Instanciador ativo
+    state.attacks.forEach(atk => {
+        let warnDur = (state.disableWarnings || atk.warnDuration <= 0) ? 0 : atk.warnDuration;
+        let totalSpan = warnDur + atk.activeDuration + 0.3;
+        if (currentTime >= atk.time && currentTime <= atk.time + totalSpan) {
+            let exists = activeEntities.find(e => e.data.id === atk.id);
+            if (!exists) {
+                if (atk.type === 'beam') activeEntities.push(new BeamAttack(atk));
+                if (atk.type === 'circle') activeEntities.push(new CircleAttack(atk));
+                if (atk.type === 'sweep') activeEntities.push(new SweepAttack(atk));
+                if (atk.type === 'burst') activeEntities.push(new BurstAttack(atk));
+                if (atk.type === 'square_wave') activeEntities.push(new SquareWaveAttack(atk));
+                if (atk.type === 'pillar') activeEntities.push(new PillarAttack(atk));
+            }
+        }
+    });
+
+    // Limpa tela
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Screen Shake
+    ctx.save();
+    if (state.shakeIntensity > 0.5) {
+        let dx = (Math.random() - 0.5) * state.shakeIntensity;
+        let dy = (Math.random() - 0.5) * state.shakeIntensity;
+        ctx.translate(dx, dy);
+        state.shakeIntensity *= state.shakeDecay;
+    } else {
+        state.shakeIntensity = 0;
+    }
+
+    // Desenha entidades ativas
+    for (let i = activeEntities.length - 1; i >= 0; i--) {
+        let alive = activeEntities[i].update(currentTime);
+        activeEntities[i].draw(ctx, currentTime);
+        if (!alive) {
+            activeEntities.splice(i, 1);
+        }
+    }
+
+    // Atualiza e desenha partículas (debris)
+    for (let i = debrisParticles.length - 1; i >= 0; i--) {
+        debrisParticles[i].update(dt);
+        debrisParticles[i].draw(ctx);
+        if (debrisParticles[i].life <= 0) debrisParticles.splice(i, 1);
+    }
+
+    // SE ESTIVER NO MODO PLAYTEST
+    if (state.mode === 'playtest') {
+        if (state.playtestState === 'playing') {
+            if (player.flashFrames % 2 === 0) {
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                
+                ctx.shadowColor = COLORS.player;
+                ctx.shadowBlur = 10;
+                ctx.fillStyle = COLORS.player;
+
+                let hSize = player.size / 2;
+                
+                if (player.hp >= 1) ctx.fillRect(-hSize, -hSize, hSize - 1, hSize - 1); 
+                if (player.hp >= 2) ctx.fillRect(1, -hSize, hSize - 1, hSize - 1);  
+                if (player.hp >= 3) ctx.fillRect(-hSize, 1, hSize - 1, hSize - 1);  
+                if (player.hp >= 4) ctx.fillRect(1, 1, hSize - 1, hSize - 1);   
+                
+                ctx.restore();
+            }
+        } else if (state.playtestState === 'dead') {
+            ctx.save();
+            ctx.fillStyle = 'rgba(0,0,0,0.85)';
+            ctx.fillRect(0, 0, 800, 600);
+            
+            ctx.fillStyle = '#ff3366';
+            ctx.font = "bold 48px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("IT'S GAME OVER", 400, 270);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = "16px sans-serif";
+            ctx.fillText("Press SPACEBAR to restart playtest", 400, 330);
+            ctx.restore();
+        }
+
+        if (state.playtestIntroTime > 0) {
+            let introAlpha = Math.min(1, state.playtestIntroTime);
+            if (state.playtestIntroTime < 1.0) introAlpha = state.playtestIntroTime;
+
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 255, 255, ${introAlpha})`;
+            ctx.font = "bold 32px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(levelNameInput.value, 400, 260);
+
+            ctx.fillStyle = `rgba(255, 51, 102, ${introAlpha})`;
+            ctx.font = "bold 16px sans-serif";
+            ctx.fillText(`MADE BY: ${levelAuthorInput.value}`, 400, 310);
+            ctx.restore();
+        }
+    }
+
+    // SE ESTIVER NO MODO EDITOR
+    if (state.mode === 'editor') {
+        if (state.selectedAttackIds.length === 1) {
+            const selId = state.selectedAttackIds[0];
+            const selAtk = state.attacks.find(a => a.id === selId);
+            if (selAtk) {
+                ctx.save();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                
+                ctx.translate(selAtk.x, selAtk.y);
+                ctx.rotate((selAtk.rot || 0) * Math.PI / 180);
+
+                if (selAtk.type === 'beam') {
+                    ctx.strokeRect(-750, -30, 1500, 60);
+                } else if (selAtk.type === 'circle') {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 100, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (selAtk.type === 'sweep') {
+                    ctx.strokeRect(-600, -20, 1200, 40);
+                } else if (selAtk.type === 'burst') {
+                    ctx.strokeRect(-15, -15, 30, 30);
+                } else if (selAtk.type === 'square_wave') {
+                    ctx.strokeRect(320, -14, 28, 28);
+                    ctx.beginPath();
+                    ctx.moveTo(-400, 0); ctx.lineTo(400, 0);
+                    ctx.stroke();
+                } else if (selAtk.type === 'pillar') {
+                    ctx.strokeRect(-55, -300, 110, 600);
+                }
+                
+                ctx.restore();
+                
+                // Centro da crosshair (indicando edição e rotação livre)
+                ctx.save();
+                ctx.strokeStyle = '#fbbf24';
+                let distToCross = Math.hypot(state.mouseX - selAtk.x, state.mouseY - selAtk.y);
+                if (distToCross < 20 || state.isDraggingCrosshair) {
+                    ctx.fillStyle = 'rgba(251, 191, 36, 0.2)';
+                    ctx.beginPath();
+                    ctx.arc(selAtk.x, selAtk.y, 16, 0, Math.PI * 2);
+                    ctx.fill();
+                    canvas.style.cursor = 'move';
+                } else {
+                    canvas.style.cursor = state.selectedType !== 'none' ? 'crosshair' : 'default';
+                }
+
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(selAtk.x, selAtk.y, 8, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Desenha linhas direcionais rotacionadas do crosshair mestre
+                ctx.save();
+                ctx.translate(selAtk.x, selAtk.y);
+                ctx.rotate((selAtk.rot || 0) * Math.PI / 180);
+                ctx.beginPath();
+                ctx.moveTo(-20, 0); ctx.lineTo(20, 0);
+                ctx.moveTo(0, -20); ctx.lineTo(0, 20);
+                ctx.stroke();
+                ctx.restore();
+                ctx.restore();
+            }
+        }
+
+        // Desenha Preview do Mouse para Novo Spawn
+        if (state.isHoveringCanvas && state.selectedType !== 'none') {
+            ctx.save();
+            ctx.globalAlpha = 0.35;
+            ctx.translate(state.mouseX, state.mouseY);
+            ctx.rotate(state.previewRotation * Math.PI / 180); // Preview rotacionado síncrono para TODOS os ataques
+
+            if (state.selectedType === 'beam') {
+                ctx.fillStyle = COLORS.pink;
+                ctx.fillRect(-750, -30, 1500, 60);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-750, -30, 1500, 60);
+            } else if (state.selectedType === 'circle') {
+                ctx.beginPath();
+                ctx.arc(0, 0, 100, 0, Math.PI * 2);
+                ctx.fillStyle = COLORS.pink;
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            } else if (state.selectedType === 'sweep') {
+                ctx.fillStyle = COLORS.pink;
+                ctx.fillRect(-600, -20, 1200, 40);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-600, -20, 1200, 40);
+            } else if (state.selectedType === 'burst') {
+                ctx.fillStyle = COLORS.pink;
+                ctx.fillRect(-15, -15, 30, 30);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-15, -15, 30, 30);
+            } else if (state.selectedType === 'square_wave') {
+                ctx.fillStyle = COLORS.pink;
+                ctx.fillRect(320, -14, 28, 28);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(320, -14, 28, 28);
+                ctx.strokeStyle = 'rgba(255, 51, 102, 0.4)';
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(-400, 0); ctx.lineTo(400, 0);
+                ctx.stroke();
+            } else if (state.selectedType === 'pillar') {
+                ctx.fillStyle = COLORS.pink;
+                ctx.fillRect(-55, -300, 110, 600);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-55, -300, 110, 600);
+            }
+            ctx.restore();
+        }
+    }
+
+    ctx.restore(); 
+}
+
+// --- Eventos e Interações ---
+
+zoomSlider.addEventListener('input', (e) => {
+    state.pixelsPerSecond = parseInt(e.target.value);
+    updateTimelineWidth();
+    renderTimelineLayers();
+});
+
+chkDisableWarnings.addEventListener('change', (e) => {
+    state.disableWarnings = e.target.checked;
+    activeEntities = []; 
+});
+
+document.querySelectorAll('input[name="attackType"]').forEach(radio => {
+    radio.addEventListener('change', (e) => {
+        state.selectedType = e.target.value;
+        
+        document.querySelectorAll('[name="attackType"]').forEach(r => {
+            r.closest('label').classList.remove('border-pink-500');
+            r.closest('label').classList.add('border-slate-700');
+        });
+        e.target.closest('label').classList.replace('border-slate-700', 'border-pink-500');
+    });
+});
+
+audioInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        audioName.innerText = file.name;
+        const url = URL.createObjectURL(file);
+        audioPlayer.src = url;
+        audioPlayer.onloadedmetadata = () => {
+            state.duration = audioPlayer.duration;
+            updateTimelineWidth();
+            renderTimelineLayers();
+        };
+        state.attacks = [];
+        state.folders = [];
+        activeEntities = [];
+        audioPlayer.currentTime = 0;
+        state.mockTime = 0;
+        renderTimelineLayers();
+    }
+});
+
+// --- Newgrounds Audio Loader ---
+document.getElementById('btnLoadNG').addEventListener('click', async () => {
+    const ngId = document.getElementById('ngIdInput').value.trim();
+    if (!ngId || isNaN(ngId)) {
+        showToast("ID inválido. Digite só o número da música.", "error");
+        return;
+    }
+
+    const btnLoadNG = document.getElementById('btnLoadNG');
+    btnLoadNG.disabled = true;
+    btnLoadNG.innerText = "⏳ Loading...";
+    audioName.innerText = "Buscando...";
+
+    const id = parseInt(ngId);
+    const folder = Math.floor(id / 1000) * 1000;
+    const directUrl = `https://audio.ngfiles.com/${folder}/${id}_full.mp3`;
+
+    // Múltiplos proxies CORS pra tentar em sequência
+    const sources = [
+        directUrl,
+        `https://corsproxy.io/?url=${encodeURIComponent(directUrl)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`,
+        `https://proxy.cors.sh/${directUrl}`,
+        `https://thingproxy.freeboard.io/fetch/${directUrl}`,
+    ];
+
+    const tryAudio = (src) => new Promise((resolve, reject) => {
+        const a = new Audio();
+        const t = setTimeout(() => { a.src = ''; reject(); }, 8000);
+        a.oncanplay = () => { clearTimeout(t); resolve(src); };
+        a.onerror = () => { clearTimeout(t); reject(); };
+        a.src = src;
+        a.load();
+    });
+
+    let successSrc = null;
+    for (const src of sources) {
+        try {
+            successSrc = await tryAudio(src);
+            break;
+        } catch { /* tenta o próximo */ }
+    }
+
+    btnLoadNG.disabled = false;
+    btnLoadNG.innerText = "🎶 Load NG";
+
+    if (!successSrc) {
+        audioName.innerText = "No music loaded";
+        showToast(`Não carregou NG #${id}. Tente baixar o MP3 direto do Newgrounds e usar "Load MP3".`, "error");
+        return;
+    }
+
+    audioPlayer.src = successSrc;
+    audioName.innerText = `NG #${id}`;
+    audioPlayer.onloadedmetadata = () => {
+        state.duration = audioPlayer.duration;
+        updateTimelineWidth();
+        renderTimelineLayers();
+        showToast(`✅ NG #${id} carregado! (${audioPlayer.duration.toFixed(1)}s)`, "success");
+    };
+    audioPlayer.currentTime = 0;
+    state.mockTime = 0;
+    activeEntities = [];
+    renderTimelineLayers();
+});
+
+btnTimelinePlay.addEventListener('click', () => setPlaybackState(true));
+btnTimelinePause.addEventListener('click', () => setPlaybackState(false));
+btnRewind.addEventListener('click', () => {
+    setPlaybackState(false);
+    if (audioPlayer.src) {
+        audioPlayer.currentTime = 0;
+    } else {
+        state.mockTime = 0;
+    }
+    activeEntities = [];
+});
+
+canvas.addEventListener('mouseenter', () => state.isHoveringCanvas = true);
+canvas.addEventListener('mouseleave', () => {
+    state.isHoveringCanvas = false;
+    state.isDraggingCrosshair = false;
+});
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+    state.mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    
+    if (state.mode === 'editor' && state.isDraggingCrosshair && state.selectedAttackIds.length === 1) {
+        const selId = state.selectedAttackIds[0];
+        const selAtk = state.attacks.find(a => a.id === selId);
+        if (selAtk) {
+            selAtk.x = Math.round(state.mouseX);
+            selAtk.y = Math.round(state.mouseY);
+            
+            activeEntities = [];
+            renderTimelineLayers();
+        }
+    }
+});
+
+canvas.addEventListener('mousedown', (e) => {
+    if(e.button !== 0) return; 
+    
+    if (state.mode === 'editor') {
+        if (state.selectedAttackIds.length === 1) {
+            const selId = state.selectedAttackIds[0];
+            const selAtk = state.attacks.find(a => a.id === selId);
+            if (selAtk) {
+                let distToCross = Math.hypot(state.mouseX - selAtk.x, state.mouseY - selAtk.y);
+                if (distToCross < 20) {
+                    state.isDraggingCrosshair = true;
+                    return; 
+                }
+            }
+        }
+
+        if (state.selectedType === 'none') {
+            state.selectedAttackIds = [];
+            state.selectedFolderIds = [];
+            updateSelectionUI();
+            return;
+        }
+
+        if (state.selectedType !== 'none') {
+            let spawnTime = getAudioTime();
+            spawnAttackData(spawnTime, state.mouseX, state.mouseY, state.selectedType, state.previewRotation);
+        }
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    state.isDraggingCrosshair = false;
+});
+
+// EVENTO DE WHEEL PARA ROTAÇÃO LIVRE DE QUALQUER ATAQUE SELECIONADO OU PREVIEW
+canvas.addEventListener('wheel', (e) => {
+    if (state.mode === 'editor') {
+        // Se houver exatamente 1 ataque selecionado na timeline (QUALQUER TIPO), aplica rotação!
+        if (state.selectedAttackIds.length === 1) {
+            const selId = state.selectedAttackIds[0];
+            const selAtk = state.attacks.find(a => a.id === selId);
+            if (selAtk) {
+                e.preventDefault();
+                selAtk.rot = (selAtk.rot || 0) + (e.deltaY > 0 ? 15 : -15);
+                if(selAtk.rot >= 360) selAtk.rot -= 360;
+                if(selAtk.rot < 0) selAtk.rot += 360;
+                activeEntities = []; 
+                renderTimelineLayers();
+                return;
+            }
+        }
+
+        // Roda rotação do preview ativo se nenhuma nota estiver selecionada
+        if(state.selectedType !== 'none') {
+            e.preventDefault();
+            state.previewRotation += e.deltaY > 0 ? 15 : -15;
+            if(state.previewRotation >= 360) state.previewRotation -= 360;
+            if(state.previewRotation < 0) state.previewRotation += 360;
+            rotDisplay.innerText = `${state.previewRotation}°`;
+        }
+    }
+}, { passive: false });
+
+btnBindKey.addEventListener('click', () => {
+    state.isBinding = true;
+    btnBindKey.innerText = "Press a Key...";
+    btnBindKey.classList.replace('text-pink-400', 'text-yellow-400');
+});
+
+// Captura de Teclado Global
+window.addEventListener('keydown', (e) => {
+    // Bloqueia execução de atalhos globais de spawn ou movimento se estiver editando as textboxes
+    if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') {
+        return; 
+    }
+
+    if (state.isBinding) {
+        e.preventDefault();
+        state.bindKey = e.key;
+        btnBindKey.innerText = e.key === ' ' ? 'Press Space' : `Press ${e.key.toUpperCase()}`;
+        btnBindKey.classList.replace('text-yellow-400', 'text-pink-400');
+        state.isBinding = false;
+        return;
+    }
+
+    // Controles de Jogo (Playtest)
+    if (state.mode === 'playtest' && state.playtestState === 'playing') {
+        if (e.key.toLowerCase() === 'w' || e.key === 'ArrowUp') keysPressed.w = true;
+        if (e.key.toLowerCase() === 'a' || e.key === 'ArrowLeft') keysPressed.a = true;
+        if (e.key.toLowerCase() === 's' || e.key === 'ArrowDown') keysPressed.s = true;
+        if (e.key.toLowerCase() === 'd' || e.key === 'ArrowRight') keysPressed.d = true;
+
+        if (e.key === ' ' && !player.dashActive && player.dashCooldown <= 0) {
+            e.preventDefault();
+            let dashX = 0;
+            let dashY = 0;
+            if (keysPressed.w) dashY -= 1;
+            if (keysPressed.s) dashY += 1;
+            if (keysPressed.a) dashX -= 1;
+            if (keysPressed.d) dashX += 1;
+
+            if (dashX === 0 && dashY === 0) {
+                dashX = 1;
+            } else {
+                let len = Math.hypot(dashX, dashY);
+                dashX /= len;
+                dashY /= len;
+            }
+
+            player.dashActive = true;
+            player.dashDirX = dashX;
+            player.dashDirY = dashY;
+            player.dashTimer = 0.15; 
+            player.dashCooldown = 0.6; 
+            player.invincibleFrames = 15; 
+        }
+    }
+
+    if (state.mode === 'playtest' && state.playtestState === 'dead' && e.key === ' ') {
+        e.preventDefault();
+        startPlaytest();
+    }
+
+    // Atalhos do Modo Editor
+    if (state.mode === 'editor') {
+        // CTRL + G: Agrupar itens selecionados em uma Folder
+        if (e.ctrlKey && e.key.toLowerCase() === 'g') {
+            e.preventDefault();
+            groupSelectedIntoFolder();
+        }
+        // CTRL + U: Desagrupar folders selecionadas
+        if (e.ctrlKey && e.key.toLowerCase() === 'u') {
+            e.preventDefault();
+            ungroupSelectedFolder();
+        }
+        if (e.ctrlKey && e.key.toLowerCase() === 'd') {
+            e.preventDefault();
+            duplicateSelected();
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            deleteSelected();
+        }
+
+        // Gravação ao vivo pelo atalho configurado
+        if (e.key === state.bindKey || (e.key === ' ' && state.bindKey === ' ')) {
+            if(e.key === ' ') e.preventDefault(); 
+            
+            if (state.selectedType !== 'none') {
+                let spawnTime = getAudioTime();
+                spawnAttackData(spawnTime, state.mouseX, state.mouseY, state.selectedType, state.previewRotation);
+                
+                btnBindKey.classList.add('bg-pink-900', 'text-white');
+                setTimeout(() => btnBindKey.classList.remove('bg-pink-900', 'text-white'), 100);
+            }
+        }
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (state.mode === 'playtest') {
+        if (e.key.toLowerCase() === 'w' || e.key === 'ArrowUp') keysPressed.w = false;
+        if (e.key.toLowerCase() === 'a' || e.key === 'ArrowLeft') keysPressed.a = false;
+        if (e.key.toLowerCase() === 's' || e.key === 'ArrowDown') keysPressed.s = false;
+        if (e.key.toLowerCase() === 'd' || e.key === 'ArrowRight') keysPressed.d = false;
+    }
+});
+
+timeRuler.addEventListener('mousedown', (e) => {
+    if (state.mode !== 'editor') return;
+    const rect = timeRuler.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const newTime = clickX / state.pixelsPerSecond;
+    
+    if (audioPlayer.src) {
+        audioPlayer.currentTime = Math.min(state.duration, Math.max(0, newTime));
+    } else {
+        state.mockTime = Math.min(state.duration, Math.max(0, newTime));
+    }
+    activeEntities = []; 
+});
+
+// Botões Folder e Ações
+btnGroup.addEventListener('click', groupSelectedIntoFolder);
+btnUngroup.addEventListener('click', ungroupSelectedFolder);
+
+btnPlaytest.addEventListener('click', startPlaytest);
+btnExitPlaytest.addEventListener('click', stopPlaytest);
+
+btnDuplicate.addEventListener('click', duplicateSelected);
+btnDeleteSelected.addEventListener('click', deleteSelected);
+
+// Save / Load Event Listeners
+btnSaveLevel.addEventListener('click', exportLevel);
+levelLoaderInput.addEventListener('change', importLevel);
+
+btnClear.addEventListener('click', () => {
+    if(confirm("Are you sure you want to delete all attacks and clear workspace?")) {
+        state.attacks = [];
+        state.folders = [];
+        activeEntities = [];
+        state.selectedAttackIds = [];
+        state.selectedFolderIds = [];
+        renderTimelineLayers();
+    }
+});
+
+// --- Inicialização ---
+updateTimelineWidth();
+renderTimelineLayers();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
